@@ -13,6 +13,14 @@ npm start          # production build + preview server
 npm run desktop    # Electron app (builds first)
 ```
 
+Other backends are picked up automatically when running and appear as their own group in the model picker:
+LM Studio on :1234, llama.cpp's `llama-server` on :8080 (e.g. `llama-server -m model.gguf --port 8080`) and
+[Strata](https://github.com/Niko1221/Strata) on :8090. A server started after the app is found when you return to its
+window. Strata can also be started and stopped on the Models page. That runs `~/Desktop/Projects/Strata/start-qwen4.sh`;
+set `STRATA_START` to use another script. A Strata started by the app stops when the app closes.
+llama-server serves the model it was started with, so context size and GPU settings come from its command line; the
+UI reads the real context size from `/props` and forwards llama.cpp samplers (top_k, min_p, repeat penalty, mirostat).
+
 Optional: install LibreOffice (`soffice`) for higher-fidelity PDF output and PPTX previews. Without it the app falls
 back to a built-in PDF renderer.
 
@@ -34,6 +42,7 @@ server/     Vite middleware that acts as the local backend (no separate process)
               agent/    sandboxed file + shell tools for the coding agent   (/api/agent/*)
               web/      DuckDuckGo/SearXNG search and page fetch, SSRF-guarded (/api/web/*)
               convert/  DOCX/PPTX -> PDF via LibreOffice                    (/api/convert/*)
+              strata/   starts and stops the local Strata server            (/api/strata/*)
               http.ts   shared helpers: JSON/body reading, loopback check, plugin wrapper
 electron/   Desktop shell (main process + preload). Serves the built app and exposes a native folder picker.
 src/
@@ -58,6 +67,7 @@ The agent can run shell commands and edit files, so the backend is deliberately 
 
 - `/api/agent/*`, `/api/web/*` and `/api/convert/*` only answer requests addressed to a **loopback host** from a loopback
   origin (blocks LAN access and DNS rebinding). The agent endpoint additionally requires an `X-Agent: 1` header.
+- `/api/strata/*` has the same checks and can only run one fixed script. It never stops a server it did not start.
 - File tools resolve every path through symlinks and refuse anything outside the chosen workspace folder.
 - **Approval policy** (client, `features/agent/policy.ts`): Ask / Edits / Plan / Auto modes. Plan is read-only. Risky
   commands (`sudo`, `rm -rf /`, force-push, `curl | sh`, …) always need a human, even in Auto mode.

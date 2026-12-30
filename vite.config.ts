@@ -6,6 +6,7 @@ import { APP_PORT, OLLAMA_URL, LMSTUDIO_URL, LLAMACPP_URL, STRATA_URL } from './
 import { webSearch } from './server/web'
 import { agent } from './server/agent'
 import { convert } from './server/convert'
+import { strata } from './server/strata'
 
 const proxy = {
   '/strata': {
@@ -37,7 +38,7 @@ export default defineConfig({
       '@': path.resolve(import.meta.dirname, 'src'),
     },
   },
-  plugins: [react(), tailwindcss(), webSearch(), agent(), convert()],
+  plugins: [react(), tailwindcss(), webSearch(), agent(), convert(), strata()],
   server: { port: APP_PORT, proxy },
   preview: { port: APP_PORT, proxy },
 })

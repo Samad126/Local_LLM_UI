@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
+import { StrataCard } from './StrataCard'
 import { usePulls } from './usePulls'
 import { Progress } from '@/components/ui/progress'
 import { Pick } from '@/components/common/Fields'
@@ -71,6 +72,8 @@ export function ModelManager() {
     <div className="page">
       <h2>Models</h2>
       {err && <div className="banner bad">{err}</div>}
+
+      <StrataCard />
 
       <section className="card">
         <h3>Pull a model</h3>
