@@ -10,6 +10,9 @@ const SKIP = new Set(['node_modules', '.git', 'dist', 'build', '.next', '.venv',
 
 type Args = Record<string, unknown>
 
+/** History once showed old file bodies as "[N chars omitted]"; a model that copies that would wipe the file. */
+const isPlaceholder = (t: string) => /^\s*\[\d+ (more )?chars (omitted|cut)\]\s*$/.test(t)
+
 async function walk(dir: string, out: string[], limit: number) {
   for (const e of await fs.readdir(dir, { withFileTypes: true })) {
     if (out.length >= limit) return
@@ -70,6 +73,10 @@ export async function runTool(root: string, name: string, a: Args, signal: Abort
           `write_file needs "content": the full file text as a string. You sent keys: ${Object.keys(a).join(', ') || '(none)'}. Call write_file again with path and content.`,
         )
       const text = typeof body === 'string' ? body : JSON.stringify(body, null, 2)
+      if (isPlaceholder(text))
+        throw new Error(
+          'content was the placeholder "[N chars omitted]", not real code. Nothing was written. Call write_file again with the complete text of the file.',
+        )
       await fs.mkdir(path.dirname(file), { recursive: true })
       await fs.writeFile(file, text)
       return `Wrote ${text.length} chars to ${path.relative(root, file)}`
@@ -79,10 +86,9 @@ export async function runTool(root: string, name: string, a: Args, signal: Abort
       if (typeof a.old_string !== 'string' || typeof a.new_string !== 'string')
         throw new Error('old_string and new_string are required')
       if (!a.old_string) throw new Error('old_string must not be empty')
-      // Older tool calls are shrunk to "[N chars omitted]" in the history; models sometimes copy that literally.
-      if (/^\[\d+ chars omitted\]$/.test(a.old_string.trim()) || /^\[\d+ chars omitted\]$/.test(a.new_string.trim()))
+      if (isPlaceholder(a.old_string) || isPlaceholder(a.new_string))
         throw new Error(
-          'old_string/new_string was the placeholder "[N chars omitted]" that only appears in compacted history. Call read_file, then send the real text of the section to replace.',
+          'old_string/new_string was the placeholder "[N chars omitted]", not real text. Call read_file, then send the real text of the section to replace.',
         )
       const src = await fs.readFile(file, 'utf8')
       const count = src.split(a.old_string).length - 1
