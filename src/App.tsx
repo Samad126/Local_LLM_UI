@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { useBackendDiscovery } from '@/app/useBackendDiscovery'
 import { useGlobalShortcuts } from '@/app/useGlobalShortcuts'
 import { useTheme } from '@/app/useTheme'
 import { useStore } from '@/stores/chatStore'
@@ -20,6 +21,7 @@ export function App() {
 
   useTheme()
   useGlobalShortcuts()
+  useBackendDiscovery()
   useEffect(() => {
     void init()
   }, [init])

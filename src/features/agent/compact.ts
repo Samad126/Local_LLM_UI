@@ -2,12 +2,13 @@ import type { Message } from '@/types'
 import type { OllamaMessage } from '@/types/ollama'
 
 /** Expand an assistant message that used tools into the assistant + tool messages Ollama expects. */
-export function toolMessages(m: Message): OllamaMessage[] {
+export function toolMessages(m: Message, replayThinking = false): OllamaMessage[] {
   const calls = m.toolCalls ?? []
   const out: OllamaMessage[] = [
     {
       role: 'assistant',
       content: m.content,
+      ...(replayThinking && m.thinking ? { thinking: m.thinking } : {}),
       ...(calls.length ? { tool_calls: calls.map((c) => ({ function: { name: c.name, arguments: c.args } })) } : {}),
     },
   ]
@@ -27,8 +28,8 @@ export const estTokens = (msgs: OllamaMessage[]) => Math.ceil(JSON.stringify(msg
 const clipText = (t: string, n: number) => (t.length > n ? t.slice(0, n) + `\n… [${t.length - n} more chars cut]` : t)
 
 /**
- * Shrink the request history: keep the last `keep` tool results in full and replace older ones (and the file
- * bodies in old write/edit calls) with one-line stubs. Called only when the prompt is getting big, because
+ * Shrink the request history: keep the last `keep` tool results in full and replace older ones with one-line stubs.
+ * Old reasoning goes too. File bodies in old write/edit calls are removed without a stub: models copy a stub into their next write_file. Called only when the prompt is getting big, because
  * changing old messages invalidates Ollama's prompt cache from that point on.
  */
 export function compactMessages(msgs: OllamaMessage[], keep = 2): OllamaMessage[] {
@@ -46,13 +47,15 @@ export function compactMessages(msgs: OllamaMessage[], keep = 2): OllamaMessage[
       }
     }
     // An assistant turn is stale when every one of its tool results comes before the first fresh result.
-    if (m.role === 'assistant' && m.tool_calls?.length && i + m.tool_calls.length < firstFresh) {
+    if (m.role === 'assistant' && i + (m.tool_calls?.length ?? 0) < firstFresh) {
+      const { thinking: _old, ...rest } = m
+      if (!m.tool_calls?.length) return rest
       return {
-        ...m,
+        ...rest,
         tool_calls: m.tool_calls.map((tc) => {
           const a = { ...tc.function?.arguments } as Record<string, unknown>
           for (const k of ['content', 'old_string', 'new_string']) {
-            if (typeof a[k] === 'string' && a[k].length > 300) a[k] = `[${a[k].length} chars omitted]`
+            if (typeof a[k] === 'string' && a[k].length > 300) delete a[k]
           }
           return { ...tc, function: { ...tc.function, arguments: a } }
         }),

@@ -1,5 +1,6 @@
 import { compactMessages } from '@/features/agent/compact'
 import { extractCodeFileWrites, extractTextToolCalls, parseArgs } from '@/features/agent/parseCalls'
+import { REPEAT_MSG, REPEAT_STOP, repeatGuard } from '@/features/agent/repeat'
 import { runToolCalls } from '@/features/agent/runLoop'
 import { toolMessages } from '@/features/agent/compact'
 import { toolsFor } from '@/features/agent/tools'
@@ -63,7 +64,7 @@ async function streamTurn(
   let timer = 0
   const flush = () => {
     timer = 0
-    const sp = splitThink(content)
+    const sp = thinking ? { content, think: '' } : splitThink(content)
     patchMsg(
       msgId,
       () => ({ content: sp.content, thinking: thinking + sp.think || undefined, stats, ...firstExtras }),
@@ -127,7 +128,7 @@ export async function generate(host: ChatHost, chatId: string): Promise<void> {
   if (!chat || host.isStreaming()) return
 
   // Auto-compact: the stored conversation alone is near the context limit.
-  if (needsCompaction(chat)) {
+  if (needsCompaction(chat, host.meta(chat.settings.model))) {
     host.setRun(chatId, new AbortController())
     await summarize(host, chatId, true)
     host.setRun(null, null)
@@ -164,13 +165,14 @@ export async function generate(host: ChatHost, chatId: string): Promise<void> {
   const body = buildRequest(latest, msgs, meta)
   let cur = assistant
   let nudges = 0
+  const repeats = repeatGuard()
   let firstContent = ''
   let error: string | undefined
 
   for (let step = 0; step < MAX_STEPS; step++) {
     const first = step === 0
     // Big prompt: stub out old tool output (kept off until needed so Ollama's prompt cache stays valid).
-    if (estTokens(body.messages) > ctxOf(host.chat(chatId) ?? latest) * 0.5)
+    if (estTokens(body.messages) > ctxOf(host.chat(chatId) ?? latest, meta) * 0.5)
       body.messages = compactMessages(body.messages)
     if (agentOn) {
       body.tools = toolsFor(curMode())
@@ -188,7 +190,8 @@ export async function generate(host: ChatHost, chatId: string): Promise<void> {
       content = r.content
       calls = r.calls
     }
-    const sp = splitThink(content)
+    // Reasoning that came in its own field: a "</think>" in the reply is then just text.
+    const sp = thinking ? { content, think: '' } : splitThink(content)
     content = sp.content
     thinking += sp.think
     if (first) firstContent = content
@@ -213,15 +216,25 @@ export async function generate(host: ChatHost, chatId: string): Promise<void> {
       break
     }
 
-    await runToolCalls({
-      host,
-      chatId,
-      msgId: cur.id,
-      calls,
-      workspace: latest.agent?.workspace ?? '',
-      signal: ctrl.signal,
-      mode: curMode,
-    })
+    const repeat = repeats(calls)
+    if (repeat !== 'ok') {
+      const { patchCall } = patchers(host, chatId)
+      for (const t of calls) patchCall(cur.id, t.id, { status: 'error', result: REPEAT_MSG })
+      if (repeat === 'stop') {
+        patchMsg(cur.id, () => ({ error: REPEAT_STOP }))
+        break
+      }
+    } else {
+      await runToolCalls({
+        host,
+        chatId,
+        msgId: cur.id,
+        calls,
+        workspace: latest.agent?.workspace ?? '',
+        signal: ctrl.signal,
+        mode: curMode,
+      })
+    }
     const done = host.chat(chatId)?.messages.find((m) => m.id === cur.id)
     if (ctrl.signal.aborted) {
       const { patchCall } = patchers(host, chatId)
@@ -231,7 +244,7 @@ export async function generate(host: ChatHost, chatId: string): Promise<void> {
     }
 
     // Feed results back and let the model continue in a fresh assistant message.
-    if (done) body.messages = [...body.messages, ...toolMessages(done)]
+    if (done) body.messages = [...body.messages, ...toolMessages(done, meta?.replayThinking)]
     cur = newAssistant(s.model)
     const next = cur
     host.patchChat(chatId, (c) => ({ messages: [...c.messages, next] }))

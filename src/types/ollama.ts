@@ -1,4 +1,4 @@
-import type { Options } from './index'
+import type { Options, ThinkLevel } from './index'
 
 /** Wire types for the parts of the Ollama HTTP API this app uses. */
 
@@ -9,6 +9,8 @@ export interface OllamaToolCall {
 export interface OllamaMessage {
   role: 'system' | 'user' | 'assistant' | 'tool'
   content: string
+  /** Earlier reasoning; only set for backends that want it back (ModelMeta.replayThinking). */
+  thinking?: string
   images?: string[]
   tool_calls?: { function: { name: string; arguments: Record<string, unknown> } }[]
   tool_name?: string
@@ -18,8 +20,8 @@ export interface ChatRequest {
   model: string
   messages: OllamaMessage[]
   stream?: boolean
-  options?: Options
-  think?: boolean | 'low' | 'medium' | 'high'
+  options?: Options & { stop?: string[] }
+  think?: boolean | ThinkLevel
   keep_alive?: string | number
   format?: 'json' | Record<string, unknown>
   tools?: unknown[]

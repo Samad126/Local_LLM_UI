@@ -61,7 +61,7 @@ export function Sidebar() {
         <span
           className={'dot ' + (online ? 'ok' : online === false ? 'bad' : '')}
           style={{ margin: '8px auto 0' }}
-          title={online ? `Ollama ${version}` : 'Ollama offline'}
+          title={online ? (version ? `Ollama ${version}` : 'Connected') : 'Ollama offline'}
         />
       </aside>
     )
@@ -99,7 +99,7 @@ export function Sidebar() {
       </nav>
       <div className="status">
         <span className={'dot ' + (online ? 'ok' : online === false ? 'bad' : '')} />
-        {online ? `Ollama ${version}` : online === false ? 'Ollama offline' : 'Connecting…'}
+        {online ? (version ? `Ollama ${version}` : 'Connected') : online === false ? 'Ollama offline' : 'Connecting…'}
         {running.length > 0 && <span className="muted"> · {running.map((r) => r.name).join(', ')} loaded</span>}
       </div>
     </aside>

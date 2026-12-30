@@ -4,7 +4,7 @@ import { toolMessages } from '@/features/agent/compact'
 import { filesPrefix } from '@/lib/files'
 import { expandSlash } from '@/lib/slash'
 import { hasCap } from '@/services/ollama'
-import type { AgentMode, Chat, ThinkMode, Message, ModelMeta, Prompt } from '@/types'
+import type { AgentMode, Chat, ThinkLevel, ThinkMode, Message, ModelMeta, Prompt } from '@/types'
 import type { ChatRequest, OllamaMessage } from '@/types/ollama'
 import { fileIntent } from './fileIntent'
 import { FILE_HINT, outputFormatReminder } from './prompts'
@@ -12,7 +12,12 @@ import { FILE_HINT, outputFormatReminder } from './prompts'
 /** gpt-oss can't disable thinking and ignores booleans; it only takes a level. */
 export const isLevelThinker = (model: string) => /gpt-oss/i.test(model)
 /** Request value for `think`. Level-only models use the minimum level unless thinking is explicitly on. */
-export const thinkValue = (model: string, mode: ThinkMode): ChatRequest['think'] => {
+export const thinkValue = (model: string, mode: ThinkMode, levels?: ThinkLevel[]): ChatRequest['think'] => {
+  if (levels && !isLevelThinker(model)) {
+    if (mode === 'on' || mode === 'off') return mode === 'on'
+    // A level this model doesn't have (a chat switched from another model) means its default.
+    return levels.find((l) => l === mode)
+  }
   if (!isLevelThinker(model)) return mode === 'default' ? undefined : mode !== 'off'
   return mode === 'high' || mode === 'medium' ? mode : 'low'
 }
@@ -42,13 +47,14 @@ export function buildMessages(
   if (system) msgs.push({ role: 'system', content: system })
   for (const m of history) {
     if (m.role === 'assistant' && m.toolCalls?.length) {
-      msgs.push(...toolMessages(m))
+      msgs.push(...toolMessages(m, meta?.replayThinking))
       continue
     }
     msgs.push({
       role: m.role,
       content: filesPrefix(m.files) + (m.role === 'user' ? expandSlash(m.content, prompts) : m.content),
       ...(m.images?.length && hasCap(meta, 'vision') ? { images: m.images } : {}),
+      ...(meta?.replayThinking && m.role === 'assistant' && m.thinking ? { thinking: m.thinking } : {}),
     })
   }
   return msgs
@@ -79,7 +85,7 @@ export function buildRequest(chat: Chat, msgs: OllamaMessage[], meta: ModelMeta 
     }
   }
   if (hasCap(meta, 'thinking')) {
-    const t = thinkValue(s.model, s.think)
+    const t = thinkValue(s.model, s.think, meta?.thinkLevels)
     if (t !== undefined) body.think = t
   }
   if (isAgentOn(chat)) {

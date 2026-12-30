@@ -7,8 +7,8 @@ import { Icon } from '@/components/common/Icon'
 import { PromptDialog } from '@/components/common/PromptDialog'
 import { Button } from '@/components/ui/button'
 import { useResizable } from '@/components/common/Resizer'
-import { isLmStudio, lmId } from '@/services/lmstudio'
-import { Pick, Check, Range, THINK_OPTIONS, LEVEL_THINK_OPTIONS } from '@/components/common/Fields'
+import { backendLabel, displayName } from '@/services/ollama'
+import { Pick, Check, Range, THINK_OPTIONS, LEVEL_THINK_OPTIONS, levelOptions } from '@/components/common/Fields'
 import { isLevelThinker } from '@/features/chat/buildRequest'
 import type { ThinkMode } from '@/types'
 import { Input } from '@/components/ui/input'
@@ -20,11 +20,17 @@ export function SettingsPanel() {
   const { w, handle } = useResizable('drawer-w', 340, 280, 700)
   const chat = useActive()
   const { models, meta, presets, prompts, updateSettings, savePreset, deletePreset, toggleDrawer } = useStore()
+  const multiBackend = new Set(models.map((x) => backendLabel(x.name))).size > 1
   const app = useApp()
   const [open, setOpen] = useState<Record<string, boolean>>({ Sampling: true, 'Context & output': true })
   if (!chat) return null
   const s = chat.settings
   const m = meta[s.model]
+  const thinkOptions = isLevelThinker(s.model)
+    ? LEVEL_THINK_OPTIONS
+    : m?.thinkLevels
+      ? levelOptions(m.thinkLevels)
+      : THINK_OPTIONS
 
   const setOpt = (k: keyof Options, v: number | boolean | undefined) => {
     const o = { ...s.options }
@@ -52,15 +58,11 @@ export function SettingsPanel() {
               ...(!models.find((x) => x.name === s.model)
                 ? [{ value: s.model, label: `${s.model || '—'} (not installed)` }]
                 : []),
-              ...models.map((x) =>
-                isLmStudio(x.name)
-                  ? { value: x.name, label: lmId(x.name), group: 'LM Studio' }
-                  : {
-                      value: x.name,
-                      label: x.name,
-                      group: models.some((y) => isLmStudio(y.name)) ? 'Ollama' : undefined,
-                    },
-              ),
+              ...models.map((x) => ({
+                value: x.name,
+                label: displayName(x.name),
+                group: multiBackend ? backendLabel(x.name) : undefined,
+              })),
             ]}
           />
           {m && (
@@ -126,9 +128,9 @@ export function SettingsPanel() {
           Thinking
           <Pick
             disabled={!hasCap(m, 'thinking')}
-            value={isLevelThinker(s.model) && (s.think === 'off' || s.think === 'on') ? 'default' : s.think}
+            value={thinkOptions.some((o) => o.value === s.think) ? s.think : 'default'}
             onChange={(v) => updateSettings({ think: v as ThinkMode })}
-            options={isLevelThinker(s.model) ? LEVEL_THINK_OPTIONS : THINK_OPTIONS}
+            options={thinkOptions}
           />
           {!hasCap(m, 'thinking') && <small className="muted">Not supported by this model</small>}
         </label>

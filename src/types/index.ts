@@ -65,7 +65,8 @@ export type Options = Partial<{
   penalize_newline: boolean
 }>
 
-export type ThinkMode = 'default' | 'on' | 'off' | 'medium' | 'high'
+export type ThinkLevel = 'low' | 'medium' | 'high' | 'xhigh'
+export type ThinkMode = 'default' | 'on' | 'off' | ThinkLevel
 
 export interface ChatSettings {
   model: string
@@ -105,6 +106,12 @@ export interface Prompt {
 export interface ModelMeta {
   capabilities: string[]
   contextLength?: number
+  /** The server was started with this context size, so the chat's num_ctx has no effect. */
+  fixedContext?: boolean
+  /** Thinking levels the chat template accepts, when it has levels rather than on/off. */
+  thinkLevels?: ThinkLevel[]
+  /** The template renders earlier reasoning, so it must be sent back or the model sees empty thinking. */
+  replayThinking?: boolean
   defaults: Record<string, string>
   modelfile?: string
   template?: string

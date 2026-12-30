@@ -116,7 +116,8 @@ describe('compactMessages', () => {
     ]
     const out = compactMessages(msgs as OllamaMessage[])
     expect(out[1].content).toMatch(/output omitted/)
-    expect(out[0].tool_calls![0].function.arguments.content).toMatch(/chars omitted/)
+    // No placeholder: models copied "[N chars omitted]" into real files.
+    expect(out[0].tool_calls![0].function.arguments).toEqual({ path: 'a' })
     expect(out[3].content).toBe(big)
     expect(out[5].content).toBe(big)
   })

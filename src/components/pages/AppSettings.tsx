@@ -34,7 +34,13 @@ export function AppSettings() {
             as http://localhost:11434, start Ollama with <code>OLLAMA_ORIGINS=*</code>.
           </small>
         </label>
-        <p>{online ? `✅ Connected — Ollama ${version}` : online === false ? '❌ Not reachable' : '…'}</p>
+        <p>
+          {online
+            ? `✅ Connected${version ? ` — Ollama ${version}` : ''}`
+            : online === false
+              ? '❌ Not reachable'
+              : '…'}
+        </p>
       </section>
 
       <section className="card">

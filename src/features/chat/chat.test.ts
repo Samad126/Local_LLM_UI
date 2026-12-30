@@ -53,6 +53,13 @@ describe('context', () => {
     expect(displayCtx(chat(), undefined)).toBe(0)
     expect(displayCtx(chat(), { capabilities: [], defaults: { num_ctx: '4096' } })).toBe(4096)
   })
+  it('uses the real context of a server that fixes it', () => {
+    const meta = { capabilities: [], defaults: {}, contextLength: 32768, fixedContext: true }
+    expect(ctxOf(chat({ agent: { on: true, workspace: '/w', mode: 'ask' } }), meta)).toBe(32768)
+    expect(displayCtx(chat(), meta)).toBe(32768)
+    expect(ctxOf(chat(), { ...meta, fixedContext: false })).toBe(8192)
+  })
+
   it('needsCompaction triggers only for long, near-full chats', () => {
     const big = Array.from({ length: 8 }, (_, i) => msg(i % 2 ? 'assistant' : 'user', 'x'.repeat(5000) + i))
     expect(needsCompaction(chat({}, big))).toBe(true)

@@ -1,8 +1,7 @@
 import { create } from 'zustand'
 import { useApp } from '@/stores/settingsStore'
 import { db } from '@/services/db'
-import { lmstudio } from '@/services/lmstudio'
-import { ollama } from '@/services/ollama'
+import { OPENAI_BACKENDS, ollama } from '@/services/ollama'
 import { cancelAllSaves, cancelSave, saveChat } from '@/services/persistence'
 import { uid } from '@/lib/id'
 import { useQueue } from '@/stores/queueStore'
@@ -46,6 +45,7 @@ interface State {
   compact: () => Promise<void>
   init: () => Promise<void>
   refreshModels: () => Promise<void>
+  discoverModels: () => Promise<void>
   refreshRunning: () => Promise<void>
   setView: (v: View) => void
   toggleDrawer: (v?: boolean) => void
@@ -152,9 +152,15 @@ export const useStore = create<State>((set, get) => {
 
     refreshModels: async () => {
       try {
-        const [v, tags, lm] = await Promise.all([ollama.version(), ollama.tags(), lmstudio.models()])
-        const models = [...tags, ...lm]
-        set({ online: true, version: v.version, models })
+        // Ollama being down shouldn't hide models served by LM Studio, llama.cpp or Strata.
+        const [v, tags, ...others] = await Promise.all([
+          ollama.version().catch(() => null),
+          ollama.tags().catch(() => null),
+          ...OPENAI_BACKENDS.map((b) => b.models()),
+        ])
+        const models = [...(tags ?? []), ...others.flat()]
+        if (!v && !models.length) throw new Error('no backend reachable')
+        set({ online: true, version: v?.version ?? '', models })
         const metas = await Promise.all(
           models.map((m) =>
             ollama
@@ -175,6 +181,13 @@ export const useStore = create<State>((set, get) => {
       } catch {
         set({ online: false })
       }
+    },
+
+    // Only reacts to new models: a server that stopped must not reset the default model.
+    discoverModels: async () => {
+      const found = (await Promise.all(OPENAI_BACKENDS.map((b) => b.models()))).flat()
+      const known = new Set(get().models.map((m) => m.name))
+      if (found.some((m) => !known.has(m.name))) await get().refreshModels()
     },
 
     refreshRunning: async () => {
