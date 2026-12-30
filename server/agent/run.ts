@@ -1,5 +1,9 @@
 import { spawn } from 'node:child_process'
+import path from 'node:path'
 import { killReason } from '../../shared/commandGuard'
+import { commandEnv } from './env'
+
+const APP_ROOT = process.env.npm_config_local_prefix || path.resolve('.')
 
 const CMD_TIMEOUT = 120_000
 export const MAX_OUT = 30_000
@@ -13,7 +17,7 @@ export function runCommand(cmd: string, cwd: string, signal: AbortSignal): Promi
   const refused = killReason(cmd, selfPids())
   if (refused) return Promise.resolve(refused)
   return new Promise((resolve) => {
-    const child = spawn(cmd, { cwd, shell: true, detached: true, env: process.env })
+    const child = spawn(cmd, { cwd, shell: true, detached: true, env: commandEnv(process.env, APP_ROOT) })
     let out = ''
     let killed = ''
     const add = (b: Buffer) => {
